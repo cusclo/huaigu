@@ -1,9 +1,10 @@
-// 舆图视图：Albers 投影 + 平移缩放 + 水系名湖 + 先贤/古迹双域筛选 + 百贤画像与古迹检索
+// 舆图视图：Three.js 九州青绿立体浮雕山水 + 流动水系 + 智能聚合印记 + 双域筛选 + 百贤古迹检索
 import { ENTITIES, ONLY_FIGURES, ONLY_SITES, ERAS, FIGURE_ROLES, SITE_ROLES, ROLE_META } from './data.js';
 import { project } from './core/spatial.js';
 import { svgEl, html, esc, api } from './util.js';
 import { renderPortraitHtml } from './core/portraits.js';
 import { isSoundEnabled, toggleSound, playChime, playZither } from './core/sound.js';
+import { createMap3D, geoToXZ } from './renderers/map-3d.js';
 
 // 历史水系（黄河、长江、淮河、珠江）
 const RIVERS = {
@@ -27,16 +28,17 @@ const LAKES = {
 
 // 古九州人文地理印记
 const REGIONS = [
-  { t: '关 中', at: [108.6, 34.4], size: 14 },
-  { t: '中 原', at: [113.6, 34.5], size: 14 },
-  { t: '齐 鲁', at: [118.0, 36.4], size: 14 },
-  { t: '江 南', at: [119.7, 30.8], size: 14 },
-  { t: '巴 蜀', at: [104.2, 30.5], size: 14 },
-  { t: '荆 襄', at: [112.2, 31.3], size: 13 },
-  { t: '幽 燕', at: [116.8, 40.2], size: 13 },
-  { t: '塞 北', at: [111.5, 41.6], size: 13 },
-  { t: '岭 南', at: [113.2, 23.4], size: 13 },
-  { t: '西 域', at: [86.5, 41.8], size: 14 },
+  { t: '关 中', at: [108.6, 34.4], size: 15 },
+  { t: '中 原', at: [113.6, 34.5], size: 15 },
+  { t: '齐 鲁', at: [118.0, 36.4], size: 15 },
+  { t: '江 南', at: [119.7, 30.8], size: 15 },
+  { t: '巴 蜀', at: [104.2, 30.5], size: 15 },
+  { t: '荆 襄', at: [112.2, 31.3], size: 14 },
+  { t: '幽 燕', at: [116.8, 40.2], size: 14 },
+  { t: '塞 北', at: [111.5, 41.6], size: 14 },
+  { t: '岭 南', at: [113.2, 23.4], size: 14 },
+  { t: '西 域', at: [86.5, 41.8], size: 15 },
+  { t: '吐 蕃', at: [89.2, 31.8], size: 14 },
 ];
 
 const LABELS = [
@@ -51,82 +53,32 @@ const LABELS = [
   { t: '渤 海', at: [120.2, 38.6], cls: 'map-sea-label', size: 14 },
 ];
 
-const MOUNTAINS = [
-  [84, 29.5], [88, 28.8], [92, 29.6], [83, 43], [87.5, 43.3],
-  [99, 37.5], [107.5, 33.9], [112.8, 37.8], [117.1, 36.3], [118.2, 30.1],
-  [111.5, 27.3], [101.8, 30.2]
-];
-
-let geoCache = null;
-async function loadGeo() {
-  if (geoCache) return geoCache;
-  const gj = await (await fetch('/data/china.json')).json();
-  let d = '';
-  for (const f of gj.features) {
-    const g = f.geometry;
-    const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
-    for (const poly of polys) {
-      for (const ring of poly) {
-        let last = null;
-        let seg = '';
-        let count = 0;
-        for (const [lon, lat] of ring) {
-          const [x, y] = project(lon, lat);
-          if (last && Math.hypot(x - last[0], y - last[1]) < 0.9) continue;
-          seg += (seg ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
-          last = [x, y];
-          count++;
-        }
-        if (count > 2) d += seg + 'Z';
-      }
-    }
-  }
-  geoCache = d;
-  return d;
+let geoJsonCache = null;
+async function loadGeoJson() {
+  if (geoJsonCache) return geoJsonCache;
+  let r = await fetch('./data/china.json');
+  if (!r.ok) r = await fetch('/data/china.json');
+  geoJsonCache = await r.json();
+  return geoJsonCache;
 }
 
-function smooth(points) {
-  const p = points.map(([a, b]) => project(a, b));
-  let d = `M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;
-  for (let i = 0; i < p.length - 1; i++) {
-    const p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2;
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
-  }
-  return d;
-}
-
-function smoothClosed(points) {
-  const p = points.map(([a, b]) => project(a, b));
-  const n = p.length;
-  let d = `M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;
-  for (let i = 0; i < n; i++) {
-    const p0 = p[(i - 1 + n) % n];
-    const p1 = p[i];
-    const p2 = p[(i + 1) % n];
-    const p3 = p[(i + 2) % n];
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)}, ${c2[0].toFixed(1)} ${c2[1].toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
-  }
-  return d + 'Z';
-}
-
-// 视图状态在页面间保留，返回舆图时不重置（连同当时的视口尺寸，便于尺寸变化后保持中心）
-let saved = null; // { state, w, h, userMoved }
+// 视图状态在页面间保留，返回舆图时不重置
+let saved3D = null;
 let savedEra = '全部';
 let savedRole = '全部';
-let savedKind = 'all'; // 'all' | 'figure' | 'site'
-let savedHideDim = false; // 筛选时隐去未选印记（而非淡显）
+let savedKind = 'all';
+let savedHideDim = false;
 
 export function renderMap(root) {
   const view = html(`
     <section class="view map-view">
-      <svg class="map-svg"></svg>
+      <div class="map-stage">
+        <svg class="map-svg"></svg>
+      </div>
+      <div class="map-frame-border" aria-hidden="true"></div>
       <div class="map-loading" role="status" aria-live="polite">
         <div class="ml-ink"></div>
-        <div class="ml-text">展 卷 中</div>
+        <div class="ml-text">青 绿 展 卷 中</div>
       </div>
       <div class="brand">
         <div class="brand-title">怀古</div>
@@ -138,7 +90,7 @@ export function renderMap(root) {
       <div class="map-top-right">
         <div class="map-hint">
           <b class="visible-count">${ENTITIES.length}</b> 处人文坐标 · ${ONLY_FIGURES.length} 先贤 / ${ONLY_SITES.length} 古迹<br/>
-          ● 先贤陵寝 · ◆ 名胜古迹 · 滚轮缩放 · 点击印记
+          ● 先贤陵寝 · ◆ 名胜古迹 · 拖拽漫游 · 右键环视 · 滚轮缩放
         </div>
         <div class="top-right-btns">
           <div class="kind-switch" role="group" aria-label="舆图图层切换">
@@ -169,6 +121,7 @@ export function renderMap(root) {
         <nav class="era-bar" aria-label="历史朝代筛选"></nav>
       </div>
       <div class="map-tools">
+        <button class="icon-btn view-mode-btn" type="button" data-z="tilt" title="切换立体山水 / 平展舆图" aria-label="切换立体山水或平展舆图" aria-pressed="true"><span class="vm-char">山</span></button>
         <button class="icon-btn sound-toggle" type="button" title="金石声律切换" aria-label="金石声律" aria-pressed="${isSoundEnabled()}"><span class="sound-icon" aria-hidden="true">${isSoundEnabled() ? '🎵' : '🔇'}</span></button>
         <button class="icon-btn" type="button" data-z="in" title="放大" aria-label="放大舆图">＋</button>
         <button class="icon-btn" type="button" data-z="out" title="缩小" aria-label="缩小舆图">－</button>
@@ -190,59 +143,27 @@ export function renderMap(root) {
     </section>`);
   root.appendChild(view);
 
+  const stage = view.querySelector('.map-stage');
   const svg = view.querySelector('.map-svg');
-  const world = svgEl('g', {}, svg);
-  const overlay = svgEl('g', {}, svg);
+  const overlay = svgEl('g', { class: 'map-geo-overlay' }, svg);
   const clusterLayer = svgEl('g', { class: 'cluster-layer' }, svg);
-  const markerLayer = svgEl('g', {}, svg);
+  const markerLayer = svgEl('g', { class: 'marker-layer' }, svg);
   const focusLayer = svgEl('g', { style: 'pointer-events:none' }, svg);
+
+  let map3d = null;
   let pop = null;
-  let state = { k: 1, x: 0, y: 0 };
-  let fit = null;
-  const W = () => svg.clientWidth, H = () => svg.clientHeight;
+  let destroyed = false;
+  let layoutDirty = true;
+  let lastZoomRatio = 1;
+  const W = () => svg.clientWidth || window.innerWidth;
+  const H = () => svg.clientHeight || window.innerHeight;
 
-  // 世界层（随地图平移缩放）
-  const shadow = svgEl('path', { class: 'map-land-shadow' }, world);
-  const land = svgEl('path', { class: 'map-land' }, world);
-
-  // 湖泊（洞庭湖、鄱阳湖、太湖、青海湖）
-  for (const pts of Object.values(LAKES)) {
-    svgEl('path', { class: 'map-lake', d: smoothClosed(pts) }, world);
-  }
-
-  // 大运河（虚线）
-  for (const pts of Object.values(CANALS)) {
-    svgEl('path', { class: 'map-canal', d: smooth(pts) }, world);
-  }
-
-  // 水系（黄河、长江、淮河、珠江）
-  for (const pts of Object.values(RIVERS)) {
-    svgEl('path', { class: 'map-river', d: smooth(pts) }, world);
-  }
-
-  const loadingEl = view.querySelector('.map-loading');
-  const finishLoading = () => {
-    view.classList.add('map-ready');
-    loadingEl.classList.add('done');
-    setTimeout(() => loadingEl.remove(), 700);
-  };
-  loadGeo().then((d) => {
-    land.setAttribute('d', d);
-    shadow.setAttribute('d', d);
-    finishLoading();
-  }).catch(() => {
-    loadingEl.querySelector('.ml-text').textContent = '舆图展卷失败 · 请刷新重试';
-    view.classList.add('map-ready');
-  });
-
-  // 屏幕层：古九州水印、山形、地理注记
+  // 屏幕注记层：古九州水印、江河海洋注记
   const regionEls = REGIONS.map((r) => {
     const t = svgEl('text', { class: 'map-region-label', 'font-size': r.size, 'text-anchor': 'middle' }, overlay);
     t.textContent = r.t;
     return t;
   });
-
-  const mountainEls = MOUNTAINS.map(() => svgEl('path', { class: 'map-mountain', d: 'M-12 4 L-5 -5 L0 1 L5 -7 L13 4' }, overlay));
 
   const labelEls = LABELS.map((l) => {
     const t = svgEl('text', { class: l.cls, 'font-size': l.size, 'text-anchor': 'middle' }, overlay);
@@ -252,9 +173,9 @@ export function renderMap(root) {
 
   // 悬停高亮浮动层
   const focusGroup = svgEl('g', { opacity: 0 }, focusLayer);
-  const focusRing = svgEl('circle', { r: 10, fill: 'none', stroke: '#a8322d', 'stroke-width': 2.2 }, focusGroup);
-  const focusName = svgEl('text', { class: 'm-label', x: 13, y: 4.5, 'font-size': 15.5, 'font-weight': 'bold' }, focusGroup);
-  const focusSub = svgEl('text', { class: 'm-sub', x: 42, y: 3.5, 'font-size': 10.5 }, focusGroup);
+  const focusRing = svgEl('circle', { r: 12, fill: 'none', stroke: '#a8322d', 'stroke-width': 2.2 }, focusGroup);
+  const focusName = svgEl('text', { class: 'm-label focus-name', x: 15, y: 5, 'font-size': 16.5, 'font-weight': 'bold' }, focusGroup);
+  const focusSub = svgEl('text', { class: 'm-sub focus-sub', x: 46, y: 4, 'font-size': 11 }, focusGroup);
 
   const markers = ENTITIES.map((f, i) => {
     const roleColor = ROLE_META[f.role]?.color || '#a8322d';
@@ -264,30 +185,28 @@ export function renderMap(root) {
       'aria-label': `${f.name} · ${isSite ? f.role : f.dynasty} · ${f.place}`,
     }, markerLayer);
 
-    // 点击热区
-    svgEl('circle', { class: 'm-hit', r: 13, fill: 'transparent' }, g);
-    svgEl('circle', { class: 'm-ripple', r: 7, style: `stroke:${roleColor}; animation-delay:${(i % 7) * 0.45}s` }, g);
+    svgEl('circle', { class: 'm-hit', r: 14, fill: 'transparent' }, g);
+    svgEl('circle', { class: 'm-ripple', r: 7.5, style: `stroke:${roleColor}; animation-delay:${(i % 7) * 0.45}s` }, g);
 
-    // 先贤陵墓用圆印 (●)，名胜古迹用方胜菱印 (◆)
     const dot = isSite
-      ? svgEl('rect', { class: 'm-dot m-diamond', x: -4.5, y: -4.5, width: 9, height: 9, rx: 1.2, transform: 'rotate(45)', style: `fill:${roleColor}` }, g)
+      ? svgEl('rect', { class: 'm-dot m-diamond', x: -4.5, y: -4.5, width: 9, height: 9, rx: 1.3, transform: 'rotate(45)', style: `fill:${roleColor}` }, g)
       : svgEl('circle', { class: 'm-dot', r: 4.8, style: `fill:${roleColor}` }, g);
 
-    const label = svgEl('text', { class: 'm-label', x: 9.5, y: 4.5, 'font-size': 14.5 }, g);
+    const label = svgEl('text', { class: 'm-label', x: 10, y: 4.5, 'font-size': 14.5 }, g);
     label.textContent = f.name;
-    const sub = svgEl('text', { class: 'm-sub', x: 9.5 + f.name.length * 14.5 + 4, y: 3.5, 'font-size': 10 }, g);
+    const sub = svgEl('text', { class: 'm-sub', x: 10 + f.name.length * 14.5 + 4, y: 3.5, 'font-size': 10 }, g);
     sub.textContent = isSite ? f.role.replace('遗址', '') : f.dynasty.split(/[·（(]/)[0];
 
-    const mObj = { f, g, dot, label, sub, isSite, roleColor, p: project(f.lon, f.lat), hovered: false };
+    const mObj = { idx: i, f, g, dot, label, sub, isSite, roleColor, sx: -999, sy: -999, hovered: false };
 
     g.addEventListener('pointerenter', () => {
       if (g.classList.contains('dim')) return;
       mObj.hovered = true;
-      layout();
+      layoutDirty = true;
     });
     g.addEventListener('pointerleave', () => {
       mObj.hovered = false;
-      layout();
+      layoutDirty = true;
     });
     g.addEventListener('click', (e) => {
       if (moved) return;
@@ -300,12 +219,12 @@ export function renderMap(root) {
     return mObj;
   });
 
-  // 聚合印记：同屏过密的标记合并为「数字圆」，点击放大展开
+  // 聚合印记：同屏过密的标记合并为古铜朱印数字圆，点击 3D 飞近展开
   const clusterPool = [];
   function clusterEl(i) {
     if (clusterPool[i]) return clusterPool[i];
     const g = svgEl('g', { class: 'cluster', tabindex: 0, role: 'button' }, clusterLayer);
-    svgEl('circle', { class: 'c-halo', r: 17 }, g);
+    svgEl('circle', { class: 'c-halo', r: 17.5 }, g);
     svgEl('circle', { class: 'c-body', r: 12.5 }, g);
     const t = svgEl('text', { class: 'c-num', 'text-anchor': 'middle', y: 4.5 }, g);
     const title = svgEl('title', {}, g);
@@ -316,52 +235,61 @@ export function renderMap(root) {
     clusterPool[i] = { g, t, title };
     return clusterPool[i];
   }
+
   function zoomToMembers(members) {
-    userMoved = true;
+    if (!map3d || !members.length) return;
     closePop();
-    const xs = members.map((m) => m.p[0]), ys = members.map((m) => m.p[1]);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const vw = W() - rightInset();
-    const fitK = Math.min((vw - 220) / Math.max(1, x1 - x0), (H() - 280) / Math.max(1, y1 - y0));
-    const k = clampK(Math.min(state.k * 4, Math.max(state.k * 1.8, fitK)));
-    animateTo({ k, x: vw / 2 - ((x0 + x1) / 2) * k, y: H() / 2 - ((y0 + y1) / 2) * k }, 560);
+    let cx = 0, cz = 0;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const m of members) {
+      const p = map3d.entityPositions[m.idx];
+      cx += p.x; cz += p.z;
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z;
+      if (p.z > maxZ) maxZ = p.z;
+    }
+    cx /= members.length;
+    cz /= members.length;
+    const span = Math.max(maxX - minX, maxZ - minZ, 0.35);
+    const curDist = map3d.getState().dist;
+    const nextDist = Math.max(2.6, Math.min(curDist * 0.56, span * 3.8 + 1.8));
+    map3d.animateTo({ tx: cx, tz: cz, dist: nextDist }, 640);
   }
 
-  function layout() {
-    const { k, x, y } = state;
-    const tf = (p) => [p[0] * k + x, p[1] * k + y];
-    world.setAttribute('transform', `matrix(${k} 0 0 ${k} ${x} ${y})`);
+  // 每帧同步 3D 坐标到屏幕注记层 + 轻量避让聚合
+  let frameSkip = 0;
+  function syncOverlay(zoomRatio) {
+    if (!map3d) return;
+    lastZoomRatio = zoomRatio;
+    const vw = W(), vh = H();
 
-    const zoomRatio = fit ? k / fit.k : 1;
-
-    // 古九州区域水印透明度控制（宏观时凸显，细节缩小时淡出留白）
-    const regionOpacity = Math.max(0.12, Math.min(0.55, 0.7 - (zoomRatio - 1) * 0.2));
-    REGIONS.forEach((r, i) => {
-      const [sx, sy] = tf(project(...r.at));
+    // 古九州区域水印（宏观凸显，深入淡出）
+    const regionOpacity = Math.max(0.12, Math.min(0.56, 0.68 - (zoomRatio - 1) * 0.18));
+    for (let i = 0; i < REGIONS.length; i++) {
+      const [sx, sy] = map3d.projectGeo(REGIONS[i].at[0], REGIONS[i].at[1], 0.14);
       regionEls[i].setAttribute('x', sx.toFixed(1));
       regionEls[i].setAttribute('y', sy.toFixed(1));
       regionEls[i].style.opacity = regionOpacity;
-    });
-
-    MOUNTAINS.forEach((m, i) => {
-      const [sx, sy] = tf(project(...m));
-      mountainEls[i].setAttribute('transform', `translate(${sx.toFixed(1)} ${sy.toFixed(1)})`);
-    });
-
-    LABELS.forEach((l, i) => {
-      const [sx, sy] = tf(project(...l.at));
+    }
+    for (let i = 0; i < LABELS.length; i++) {
+      const [sx, sy] = map3d.projectGeo(LABELS[i].at[0], LABELS[i].at[1], 0.06);
       labelEls[i].setAttribute('x', sx.toFixed(1));
       labelEls[i].setAttribute('y', sy.toFixed(1));
-    });
+    }
 
-    const dotR = Math.max(4.0, Math.min(6.5, 4.0 + (zoomRatio - 1) * 0.7));
-    const padX = zoomRatio < 1.5 ? 22 : zoomRatio < 2.6 ? 11 : 3;
-    const padY = zoomRatio < 1.5 ? 11 : zoomRatio < 2.6 ? 5 : 2;
-
-    const boxes = [];
-    for (const m of markers) {
-      const [sx, sy] = tf(m.p);
+    const dotR = Math.max(4.0, Math.min(6.4, 4.0 + (zoomRatio - 1) * 0.65));
+    for (let i = 0; i < markers.length; i++) {
+      const m = markers[i];
+      const pos = map3d.entityPositions[i];
+      const [sx, sy, sz] = map3d.projectWorld(pos);
       m.sx = sx; m.sy = sy;
+      const inFront = sz < 1 && sx > -80 && sx < vw + 80 && sy > -80 && sy < vh + 80;
+      if (!inFront) {
+        m.g.style.visibility = 'hidden';
+        continue;
+      }
+      m.g.style.visibility = '';
       if (m.isSite) {
         const s = dotR * 1.75;
         m.dot.setAttribute('x', (-s / 2).toFixed(1));
@@ -374,254 +302,272 @@ export function renderMap(root) {
       m.g.setAttribute('transform', `translate(${sx.toFixed(1)} ${sy.toFixed(1)})`);
     }
 
-    // 悬停高亮标记置于顶层
+    // 悬停/激活的焦点 3D 光柱与屏幕铭牌
     const focused = markers.find((m) => m.hovered && !m.g.classList.contains('dim'))
       || markers.find((m) => m.g.classList.contains('active') && !m.g.classList.contains('dim'));
 
     if (focused) {
+      map3d.setFocusEntity(focused.idx, focused.roleColor);
       focusGroup.setAttribute('opacity', '1');
       focusGroup.setAttribute('transform', `translate(${focused.sx.toFixed(1)} ${focused.sy.toFixed(1)})`);
       focusRing.setAttribute('stroke', focused.roleColor);
       focusName.textContent = focused.f.name;
-      focusSub.setAttribute('x', 13 + focused.f.name.length * 15.5 + 5);
+      focusSub.setAttribute('x', 15 + focused.f.name.length * 16.5 + 5);
       focusSub.textContent = focused.isSite ? focused.f.role : focused.f.dynasty.split(/[·（(]/)[0];
     } else {
+      map3d.setFocusEntity(-1);
       focusGroup.setAttribute('opacity', '0');
     }
 
-    // 聚合：以屏幕距离贪心合并（悬停/选中/未选印记不参与）
-    const CLUSTER_R = 22;
-    const clusters = [];
-    const clustered = new Set();
-    if (zoomRatio < 6) {
-      const cand = markers.filter((m) => !m.g.classList.contains('dim') && !m.hovered && !m.g.classList.contains('active'));
-      for (const m of cand) {
-        if (clustered.has(m)) continue;
-        const members = cand.filter((o) => !clustered.has(o) && Math.abs(o.sx - m.sx) < CLUSTER_R && Math.abs(o.sy - m.sy) < CLUSTER_R && Math.hypot(o.sx - m.sx, o.sy - m.sy) < CLUSTER_R);
-        if (members.length >= 3) {
-          members.forEach((o) => clustered.add(o));
-          clusters.push(members);
-        }
-      }
-    }
-    // 二次合并：中心过近的聚合圆彼此遮挡，合为一个
-    const centroid = (ms) => [ms.reduce((a, m) => a + m.sx, 0) / ms.length, ms.reduce((a, m) => a + m.sy, 0) / ms.length];
-    for (let merged = true; merged;) {
-      merged = false;
-      outer: for (let i = 0; i < clusters.length; i++) {
-        for (let j = i + 1; j < clusters.length; j++) {
-          const [ax, ay] = centroid(clusters[i]), [bx, by] = centroid(clusters[j]);
-          if (Math.hypot(ax - bx, ay - by) < 30) {
-            clusters[i] = clusters[i].concat(clusters[j]);
-            clusters.splice(j, 1);
-            merged = true;
-            break outer;
+    // 聚合与标签避让每 2 帧或脏标记时刷新一次，保持丝滑 60fps
+    frameSkip++;
+    if (layoutDirty || frameSkip >= 2) {
+      frameSkip = 0;
+      layoutDirty = false;
+
+      const padX = zoomRatio < 1.5 ? 24 : zoomRatio < 2.6 ? 12 : 4;
+      const padY = zoomRatio < 1.5 ? 11 : zoomRatio < 2.6 ? 6 : 2;
+      const boxes = [];
+      const CLUSTER_R = 24;
+      const clusters = [];
+      const clustered = new Set();
+
+      if (zoomRatio < 4.5) {
+        const cand = markers.filter((m) => !m.g.classList.contains('dim') && !m.hovered && !m.g.classList.contains('active') && m.sx > -30 && m.sx < vw + 30 && m.sy > -30 && m.sy < vh + 30);
+        for (const m of cand) {
+          if (clustered.has(m)) continue;
+          const members = cand.filter((o) => !clustered.has(o) && Math.abs(o.sx - m.sx) < CLUSTER_R && Math.abs(o.sy - m.sy) < CLUSTER_R && Math.hypot(o.sx - m.sx, o.sy - m.sy) < CLUSTER_R);
+          if (members.length >= 3) {
+            members.forEach((o) => clustered.add(o));
+            clusters.push(members);
           }
         }
       }
-    }
-    markers.forEach((m) => m.g.classList.toggle('clustered', clustered.has(m)));
-    clusters.forEach((members, i) => {
-      const c = clusterEl(i);
-      const [cx, cy] = centroid(members);
-      c.g._members = members;
-      c.g.style.display = '';
-      c.g.setAttribute('transform', `translate(${cx.toFixed(1)} ${cy.toFixed(1)})`);
-      c.t.textContent = members.length;
-      const names = members.slice(0, 6).map((m) => m.f.name).join('、');
-      c.title.textContent = `${names}${members.length > 6 ? ' 等' : ''} ${members.length} 处 · 点击展开`;
-      c.g.setAttribute('aria-label', c.title.textContent);
-      boxes.push([cx - 18, cy - 18, cx + 18, cy + 18]);
-    });
-    for (let i = clusters.length; i < clusterPool.length; i++) {
-      clusterPool[i].g.style.display = 'none';
-      clusterPool[i].g._members = null;
-    }
-
-    const order = [...markers].sort((a, b) => {
-      const aPri = (a.hovered || a.g.classList.contains('active')) ? 2 : a.g.classList.contains('dim') ? 0 : 1;
-      const bPri = (b.hovered || b.g.classList.contains('active')) ? 2 : b.g.classList.contains('dim') ? 0 : 1;
-      return bPri - aPri;
-    });
-
-    for (const m of order) {
-      const isDim = m.g.classList.contains('dim');
-      const isFocus = m.hovered || m.g.classList.contains('active');
-      if ((isDim && !isFocus) || clustered.has(m)) {
-        m.label.style.opacity = 0;
-        m.sub.style.opacity = 0;
-        continue;
+      const centroid = (ms) => [ms.reduce((a, m) => a + m.sx, 0) / ms.length, ms.reduce((a, m) => a + m.sy, 0) / ms.length];
+      for (let merged = true; merged;) {
+        merged = false;
+        outer: for (let i = 0; i < clusters.length; i++) {
+          for (let j = i + 1; j < clusters.length; j++) {
+            const [ax, ay] = centroid(clusters[i]), [bx, by] = centroid(clusters[j]);
+            if (Math.hypot(ax - bx, ay - by) < 32) {
+              clusters[i] = clusters[i].concat(clusters[j]);
+              clusters.splice(j, 1);
+              merged = true;
+              break outer;
+            }
+          }
+        }
       }
-      const w = m.f.name.length * 14.5 + 32;
-      const box = [m.sx + 6 - padX, m.sy - 10 - padY, m.sx + 6 + w + padX, m.sy + 8 + padY];
-      const hit = boxes.some((b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]));
-      const show = isFocus || !hit;
-      m.label.style.opacity = show ? 1 : 0;
-      m.sub.style.opacity = show && (isFocus || zoomRatio > 1.35) ? 0.85 : 0;
-      if (show) boxes.push(box);
+      markers.forEach((m) => m.g.classList.toggle('clustered', clustered.has(m)));
+      clusters.forEach((members, i) => {
+        const c = clusterEl(i);
+        const [cx, cy] = centroid(members);
+        c.g._members = members;
+        c.g.style.display = '';
+        c.g.setAttribute('transform', `translate(${cx.toFixed(1)} ${cy.toFixed(1)})`);
+        c.t.textContent = members.length;
+        const names = members.slice(0, 6).map((m) => m.f.name).join('、');
+        c.title.textContent = `${names}${members.length > 6 ? ' 等' : ''} ${members.length} 处 · 点击展开`;
+        c.g.setAttribute('aria-label', c.title.textContent);
+        boxes.push([cx - 19, cy - 19, cx + 19, cy + 19]);
+      });
+      for (let i = clusters.length; i < clusterPool.length; i++) {
+        clusterPool[i].g.style.display = 'none';
+        clusterPool[i].g._members = null;
+      }
+
+      const order = [...markers].sort((a, b) => {
+        const aPri = (a.hovered || a.g.classList.contains('active')) ? 2 : a.g.classList.contains('dim') ? 0 : 1;
+        const bPri = (b.hovered || b.g.classList.contains('active')) ? 2 : b.g.classList.contains('dim') ? 0 : 1;
+        return bPri - aPri;
+      });
+
+      for (const m of order) {
+        const isDim = m.g.classList.contains('dim');
+        const isFocus = m.hovered || m.g.classList.contains('active');
+        if ((isDim && !isFocus) || clustered.has(m) || m.sx < -40 || m.sx > vw + 40 || m.sy < -40 || m.sy > vh + 40) {
+          m.label.style.opacity = 0;
+          m.sub.style.opacity = 0;
+          continue;
+        }
+        const w = m.f.name.length * 14.5 + 32;
+        const box = [m.sx + 7 - padX, m.sy - 10 - padY, m.sx + 7 + w + padX, m.sy + 8 + padY];
+        const hit = boxes.some((b) => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]));
+        const show = isFocus || !hit;
+        m.label.style.opacity = show ? 1 : 0;
+        m.sub.style.opacity = show && (isFocus || zoomRatio > 1.35) ? 0.85 : 0;
+        if (show) boxes.push(box);
+      }
+
+      for (const m of markers) {
+        const reachable = m.sx > 0 && m.sx < vw && m.sy > 0 && m.sy < vh && !clustered.has(m) && !m.g.classList.contains('dim');
+        const ti = reachable ? '0' : '-1';
+        if (m.g.getAttribute('tabindex') !== ti) m.g.setAttribute('tabindex', ti);
+      }
     }
-    // 键盘 Tab 仅停留在视口内、可见且未被聚合的印记上，避免 161 个焦点
-    const vw = W(), vh = H();
-    for (const m of markers) {
-      const reachable = m.sx > 0 && m.sx < vw && m.sy > 0 && m.sy < vh && !clustered.has(m) && !m.g.classList.contains('dim');
-      const ti = reachable ? '0' : '-1';
-      if (m.g.getAttribute('tabindex') !== ti) m.g.setAttribute('tabindex', ti);
-    }
+
     if (pop && pop._m) placePop(pop._m);
   }
 
-  // 名录抽屉在宽屏下常驻右侧时，地图可视区域需扣除其宽度
+  // 加载中国地理轮廓并初始化 3D 浮雕地图
+  const loadingEl = view.querySelector('.map-loading');
+  const finishLoading = () => {
+    view.classList.add('map-ready');
+    loadingEl.classList.add('done');
+    setTimeout(() => loadingEl.remove(), 750);
+  };
+
+  const viewModeBtn = view.querySelector('.view-mode-btn');
+  const syncModeBtn = (is3D) => {
+    viewModeBtn.setAttribute('aria-pressed', String(is3D));
+    viewModeBtn.querySelector('.vm-char').textContent = is3D ? '山' : '卷';
+    viewModeBtn.title = is3D ? '当前：立体山水（点击切换平展舆图）' : '当前：平展舆图（点击切换立体山水）';
+  };
+
+  loadGeoJson().then((geoJson) => {
+    if (destroyed) return;
+    map3d = createMap3D(stage, {
+      geoJson,
+      rivers: RIVERS,
+      canals: CANALS,
+      lakes: LAKES,
+      entities: ENTITIES,
+      roleMeta: ROLE_META,
+      onFrame: ({ zoomRatio }) => syncOverlay(zoomRatio),
+    });
+    if (saved3D) {
+      map3d.setState(saved3D);
+      syncModeBtn(map3d.isMode3D());
+    }
+    syncPinsWithFilters();
+    layoutDirty = true;
+    finishLoading();
+  }).catch((err) => {
+    console.error('[map3d] init failed:', err);
+    loadingEl.querySelector('.ml-text').textContent = '舆图展卷失败 · 请刷新重试';
+    view.classList.add('map-ready');
+  });
+
   const rightInset = () => {
     const d = view.querySelector('.roster-drawer');
     return d && d.classList.contains('open') && window.innerWidth > 760 ? d.offsetWidth : 0;
   };
-  // 用户是否手动平移/缩放过：未动过时尺寸变化自动重新居中，动过则保持视觉中心
-  let userMoved = false;
-  let lastSize = { w: 0, h: 0 };
-
-  function fitView() {
-    if (W() <= 0 || H() <= 0) return { ...(fit || state) };
-    const [x0, y0] = project(73, 54), [x1] = project(135, 40), [, y1] = project(110, 17.5);
-    const xl = project(73, 40)[0];
-    const bw = x1 - xl, bh = y1 - y0;
-    // 为顶部标识与底部筛选预留的纵向空间；矮屏（横屏手机）筛选已收为面板，少留一些
-    const reserveY = H() < 500 ? 70 : 165;
-    const k = Math.min((W() - 80) / bw, (H() - reserveY) / bh);
-    fit = { k, x: (W() - bw * k) / 2 - xl * k, y: (H() - bh * k) / 2 - y0 * k + 6 };
-    return { ...fit };
-  }
-
-  function initView() {
-    if (W() <= 0 || H() <= 0) return false;
-    fitView();
-    if (saved) {
-      // 恢复上次视图，并按视口尺寸差平移，保持原先的视觉中心
-      state = {
-        k: saved.state.k,
-        x: saved.state.x + (W() - saved.w) / 2,
-        y: saved.state.y + (H() - saved.h) / 2,
-      };
-      userMoved = saved.userMoved;
-    } else {
-      state = { ...fit };
-    }
-    lastSize = { w: W(), h: H() };
-    return true;
-  }
-  let ready = initView();
-  if (ready) layout();
-
-  const clampK = (k) => Math.max(fit.k * 0.7, Math.min(fit.k * 10, k));
-  function zoomAt(px, py, factor, animate = false) {
-    userMoved = true;
-    const k2 = clampK(state.k * factor);
-    const f = k2 / state.k;
-    const target = { k: k2, x: px - (px - state.x) * f, y: py - (py - state.y) * f };
-    animate ? animateTo(target) : ((state = target), layout());
-  }
-
-  let raf = 0;
-  function animateTo(target, ms = 520, onDone) {
-    cancelAnimationFrame(raf);
-    const from = { ...state }, t0 = performance.now();
-    const step = (t) => {
-      const p = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - p, 3);
-      state = { k: from.k + (target.k - from.k) * e, x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e };
-      layout();
-      if (p < 1) raf = requestAnimationFrame(step);
-      else if (onDone) onDone();
-    };
-    raf = requestAnimationFrame(step);
-  }
 
   function flyToFigure(f) {
     const m = markers.find((item) => item.f.id === f.id);
-    if (!m) return;
-    userMoved = true;
-    const targetK = Math.max(state.k, fit.k * 2.8);
-    const targetX = (W() - rightInset()) / 2 - m.p[0] * targetK;
-    const targetY = H() / 2 - m.p[1] * targetK;
-    animateTo({ k: targetK, x: targetX, y: targetY }, 600, () => {
+    if (!m || !map3d) return;
+    const [wx, wz] = geoToXZ(f.lon, f.lat);
+    // 抽屉开启时略向西偏移目标点，避免被右侧抽屉遮挡
+    const insetShift = rightInset() > 0 ? 0.55 : 0;
+    map3d.animateTo({ tx: wx + insetShift, tz: wz, dist: 3.4 }, 720, () => {
       openPop(f, m.g);
     });
   }
 
-  // 滚轮缩放
+  // ============ 交互控制：左键拖拽平移、右键/Shift 环视俯仰、滚轮缩放、双指缩放 ============
+  svg.addEventListener('contextmenu', (e) => e.preventDefault());
   svg.addEventListener('wheel', (e) => {
+    if (!map3d) return;
     e.preventDefault();
-    const r = svg.getBoundingClientRect();
-    zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0018));
+    const factor = Math.exp(-e.deltaY * 0.0014);
+    map3d.zoomBy(factor, e.clientX, e.clientY);
   }, { passive: false });
 
-  // 触控与鼠标拖拽平移，带温和回弹边界保护
   const pointers = new Map();
-  let moved = false, start = null, pinch = null;
+  let moved = false;
+  let drag = null;
+  let pinch = null;
+
   svg.addEventListener('pointerdown', (e) => {
+    if (!map3d) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = false;
-    start = { x: e.clientX, y: e.clientY, sx: state.x, sy: state.y };
+    map3d.setInteracting(true);
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
-      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: state.k };
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: map3d.getState().dist };
+      drag = null;
+      return;
     }
+    const isOrbit = e.button === 2 || e.shiftKey;
+    const st = map3d.getState();
+    const gStart = isOrbit ? null : map3d.screenToGround(e.clientX, e.clientY);
+    drag = {
+      id: e.pointerId,
+      isOrbit,
+      x: e.clientX,
+      y: e.clientY,
+      gStart,
+      st,
+    };
   });
 
-  window.addEventListener('pointermove', onMove);
   function onMove(e) {
-    if (!pointers.has(e.pointerId) || !start) return;
+    if (map3d && !drag && pointers.size === 0) {
+      const r = svg.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        map3d.setPointerNdc(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
+      }
+    }
+    if (!map3d || !pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
     if (pointers.size === 2 && pinch) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      const r = svg.getBoundingClientRect();
-      zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, (pinch.k * d) / pinch.d / state.k);
+      if (pinch.d > 4) {
+        map3d.setTarget({ dist: pinch.dist * (pinch.d / Math.max(10, d)) });
+      }
       moved = true;
       return;
     }
-    const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (!moved && Math.hypot(dx, dy) > 6) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!moved && Math.hypot(dx, dy) > 5) {
       moved = true;
-      userMoved = true;
       svg.classList.add('dragging');
     }
-    if (moved) {
-      const [cx, cy] = project(104, 35);
-      const marginX = W() * 0.65;
-      const marginY = H() * 0.65;
-      const targetX = start.sx + dx;
-      const targetY = start.sy + dy;
+    if (!moved) return;
 
-      // 边界约束，避免整幅九州地图被拖拽出视口
-      const minX = W() - cx * state.k - marginX;
-      const maxX = marginX - cx * state.k;
-      const minY = H() - cy * state.k - marginY;
-      const maxY = marginY - cy * state.k;
-
-      state.x = Math.max(minX, Math.min(maxX, targetX));
-      state.y = Math.max(minY, Math.min(maxY, targetY));
-      layout();
+    if (drag.isOrbit) {
+      map3d.setTarget({
+        yaw: drag.st.yaw - dx * 0.0045,
+        pitch: drag.st.pitch + dy * 0.0042,
+      });
+    } else if (drag.gStart) {
+      const gNow = map3d.screenToGround(e.clientX, e.clientY);
+      if (gNow) {
+        // 复用起始状态叠加屏幕映射的世界偏移，保证跟手不飘移
+        const cur = map3d.getState();
+        const scale = cur.dist * 0.00145;
+        const cosY = Math.cos(cur.yaw), sinY = Math.sin(cur.yaw);
+        const wx = (-dx * cosY - dy * sinY) * scale;
+        const wz = (dx * sinY - dy * cosY) * scale / Math.max(0.55, Math.sin(cur.pitch));
+        map3d.setTarget({ tx: drag.st.tx + wx, tz: drag.st.tz + wz });
+      }
     }
   }
 
-  const onUp = (e) => {
+  function onUp(e) {
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
-    if (pointers.size === 1) {
-      const p = [...pointers.values()][0];
-      start = { x: p.x, y: p.y, sx: state.x, sy: state.y };
-    }
+    if (drag && e.pointerId === drag.id) drag = null;
+    if (pointers.size === 0 && map3d) map3d.setInteracting(false);
     svg.classList.remove('dragging');
     setTimeout(() => (moved = false), 0);
-  };
+  }
+  window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
 
   svg.addEventListener('dblclick', (e) => {
-    const r = svg.getBoundingClientRect();
-    zoomAt(e.clientX - r.left, e.clientY - r.top, 2, true);
+    if (!map3d) return;
+    map3d.zoomBy(1.75, e.clientX, e.clientY);
   });
   svg.addEventListener('click', () => !moved && closePop());
 
+  // 工具栏：立体/平展、声律、缩放、复位
   const soundBtn = view.querySelector('.sound-toggle');
   if (soundBtn) {
     soundBtn.onclick = () => {
@@ -633,10 +579,12 @@ export function renderMap(root) {
   }
 
   view.querySelector('.map-tools').addEventListener('click', (e) => {
+    if (!map3d) return;
     const z = e.target.closest('button')?.dataset.z;
-    if (z === 'in') zoomAt(W() / 2, H() / 2, 1.6, true);
-    if (z === 'out') zoomAt(W() / 2, H() / 2, 1 / 1.6, true);
-    if (z === 'reset') { userMoved = false; animateTo(fitView()); }
+    if (z === 'in') map3d.zoomBy(1.45);
+    if (z === 'out') map3d.zoomBy(1 / 1.45);
+    if (z === 'reset') map3d.resetView(true);
+    if (z === 'tilt') syncModeBtn(map3d.toggleMode3D());
   });
 
   // 顶部图层切换与筛选
@@ -654,6 +602,7 @@ export function renderMap(root) {
     savedHideDim = !savedHideDim;
     syncDimToggle();
     view.classList.toggle('hide-dim', savedHideDim);
+    syncPinsWithFilters();
   };
 
   kindSwitch.querySelectorAll('button').forEach((btn) => {
@@ -695,6 +644,19 @@ export function renderMap(root) {
     });
   }
 
+  function syncPinsWithFilters() {
+    if (!map3d) return;
+    const filtering = savedKind !== 'all' || savedEra !== '全部' || savedRole !== '全部';
+    const vis = new Uint8Array(markers.length);
+    const dim = new Uint8Array(markers.length);
+    for (let i = 0; i < markers.length; i++) {
+      const isDim = markers[i].g.classList.contains('dim');
+      dim[i] = isDim ? 1 : 0;
+      vis[i] = (isDim && filtering && savedHideDim) ? 0 : 1;
+    }
+    map3d.updatePins(vis, dim);
+  }
+
   function applyFilters() {
     kindSwitch.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.kind === savedKind));
     requestAnimationFrame(updateFades);
@@ -720,8 +682,8 @@ export function renderMap(root) {
     view.classList.toggle('hide-dim', filtering && savedHideDim);
     view.classList.toggle('few-shown', filtering && shown <= 30);
     closePop();
-    layout();
-    // 名录抽屉关闭时不渲染（避免每次筛选都重建 161 条带画像的条目）
+    syncPinsWithFilters();
+    layoutDirty = true;
     if (drawer.classList.contains('open')) renderRosterList();
   }
 
@@ -729,8 +691,8 @@ export function renderMap(root) {
   const drawer = view.querySelector('.roster-drawer');
   const searchInput = view.querySelector('.rd-search');
   const listEl = view.querySelector('.rd-list');
-
   const rosterTrigger = view.querySelector('.roster-trigger');
+
   const openDrawer = () => {
     drawer.classList.add('open');
     drawer.setAttribute('aria-hidden', 'false');
@@ -747,7 +709,6 @@ export function renderMap(root) {
   view.querySelector('.rd-close').onclick = closeDrawer;
   searchInput.addEventListener('input', () => { kbIndex = -1; renderRosterList(); });
 
-  // 名录键盘操作：↑↓ 选择、回车飞往、Esc 收起
   let kbIndex = -1;
   const setKb = (i) => {
     const items = [...listEl.querySelectorAll('.rd-item')];
@@ -765,7 +726,7 @@ export function renderMap(root) {
       (items[kbIndex >= 0 ? kbIndex : 0])?.click();
     } else if (e.key === 'Escape') { e.stopPropagation(); closeDrawer(); }
   });
-  // 全局快捷键：/ 打开名录检索，Esc 关闭浮卡/面板
+
   const onGlobalKey = (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
     if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !document.querySelector('.modal-backdrop')) {
@@ -778,7 +739,7 @@ export function renderMap(root) {
   };
   document.addEventListener('keydown', onGlobalKey);
 
-  // 手机端：筛选栏收为底部弹出面板
+  // 手机端底部筛选面板
   const fab = view.querySelector('.filter-fab');
   const fabBadge = view.querySelector('.ff-badge');
   const sheetBackdrop = view.querySelector('.sheet-backdrop');
@@ -853,7 +814,7 @@ export function renderMap(root) {
     });
   }
 
-  // 筛选栏可横向滑动时，在可继续滑动的一侧显示渐隐遮罩
+  // 筛选栏横滑渐隐遮罩
   const updateFade = (bar) => {
     const max = bar.scrollWidth - bar.clientWidth;
     bar.classList.toggle('fade-l', max > 2 && bar.scrollLeft > 2);
@@ -862,7 +823,6 @@ export function renderMap(root) {
   const updateFades = () => { updateFade(roleBar); updateFade(eraBar); };
   [roleBar, eraBar].forEach((bar) => {
     bar.addEventListener('scroll', () => updateFade(bar), { passive: true });
-    // 桌面端鼠标滚轮纵向滚动转为横向滑动
     bar.addEventListener('wheel', (e) => {
       if (bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       e.preventDefault();
@@ -881,7 +841,7 @@ export function renderMap(root) {
     closePop();
     playChime(f.kind === 'site' ? 440 : 523.25);
     markers.forEach((m) => m.g.classList.toggle('active', m.g === g));
-    layout();
+    layoutDirty = true;
     const roleColor = ROLE_META[f.role]?.color || '#a8322d';
     const isSite = f.kind === 'site';
 
@@ -914,7 +874,6 @@ export function renderMap(root) {
     pop._m = markers.find((m) => m.g === g);
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', `${f.name} · ${isSite ? '古迹' : '先贤'}简介`);
-    // 由键盘打开时把焦点移入浮卡，关闭后归还
     pop._return = document.activeElement === g ? g : null;
     pop.querySelector('.fp-close').onclick = closePop;
     pop.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -934,10 +893,10 @@ export function renderMap(root) {
 
   function placePop(m) {
     if (window.innerWidth <= 760) return;
-    const pw = 325, ph = pop.offsetHeight || 260;
-    let left = m.sx + 24, top = m.sy - ph / 2;
-    const maxRight = W() - rightInset() - 16;
-    if (left + pw > maxRight) left = m.sx - pw - 24;
+    const pw = 336, ph = pop.offsetHeight || 265;
+    let left = m.sx + 26, top = m.sy - ph / 2;
+    const maxRight = W() - rightInset() - 18;
+    if (left + pw > maxRight) left = m.sx - pw - 26;
     left = Math.max(16, left);
     top = Math.max(16, Math.min(H() - ph - 115, top));
     pop.style.left = left + 'px';
@@ -952,31 +911,25 @@ export function renderMap(root) {
     if (ret && hadFocus && ret.isConnected) ret.focus({ preventScroll: true });
     pop = null;
     markers.forEach((m) => m.g.classList.remove('active'));
-    layout();
+    layoutDirty = true;
   }
 
-  // 尺寸变化（首屏容器尚未布局、窗口缩放、手机横竖屏切换）
-  const onResize = () => {
+  const ro = new ResizeObserver(() => {
     const w = W(), h = H();
-    if (w <= 0 || h <= 0) return;
-    if (!ready) { ready = initView(); layout(); return; }
-    if (w === lastSize.w && h === lastSize.h) return;
-    fitView();
-    if (!userMoved) {
-      cancelAnimationFrame(raf);
-      state = { ...fit };
-    } else {
-      state = { ...state, x: state.x + (w - lastSize.w) / 2, y: state.y + (h - lastSize.h) / 2 };
+    if (map3d && w > 0 && h > 0) {
+      map3d.resize(w, h);
+      layoutDirty = true;
     }
-    lastSize = { w, h };
-    layout();
-  };
-  const ro = new ResizeObserver(onResize);
-  ro.observe(svg);
+  });
+  ro.observe(stage);
 
   return () => {
-    if (ready) saved = { state: { ...state }, w: lastSize.w, h: lastSize.h, userMoved };
-    cancelAnimationFrame(raf);
+    destroyed = true;
+    if (map3d) {
+      saved3D = map3d.getState();
+      map3d.destroy();
+      map3d = null;
+    }
     ro.disconnect();
     barRo.disconnect();
     document.removeEventListener('keydown', onGlobalKey);

@@ -94,41 +94,60 @@ body.dark .paper-grain { mix-blend-mode: screen; opacity: .05; }
 .modal:focus, .figure-pop:focus { outline: none; }
 a:focus:not(:focus-visible), button:focus:not(:focus-visible) { outline: none; }
 
-/* ---------- 舆图 ---------- */
-.map-view { background: radial-gradient(ellipse at 55% 45%, #f5eedf 0%, #ebe0c8 60%, #d9c9a6 100%); }
-.map-svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+/* ---------- 舆图（Three.js 青绿立体浮雕山水 + 古卷装裱） ---------- */
+.map-view { background: #eae0ca; overflow: hidden; }
+.map-stage { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+.map-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; z-index: 1; }
+.map-svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; cursor: grab; touch-action: none; }
 .map-svg.dragging { cursor: grabbing; }
+
+/* 宋明古画装裱细框：四角藏锋金线 */
+.map-frame-border {
+  position: absolute; inset: 12px; z-index: 4; pointer-events: none;
+  border: 1px solid rgba(98, 78, 46, .24);
+  box-shadow: inset 0 0 0 4px rgba(241, 233, 216, .16), inset 0 0 0 5px rgba(98, 78, 46, .11);
+}
+.map-frame-border::before, .map-frame-border::after {
+  content: ""; position: absolute; inset: -1px; pointer-events: none;
+  background:
+    linear-gradient(to right, rgba(168, 50, 45, .55) 14px, transparent 14px) 0 0 / 100% 2px no-repeat,
+    linear-gradient(to left, rgba(168, 50, 45, .55) 14px, transparent 14px) 100% 0 / 100% 2px no-repeat,
+    linear-gradient(to right, rgba(168, 50, 45, .55) 14px, transparent 14px) 0 100% / 100% 2px no-repeat,
+    linear-gradient(to left, rgba(168, 50, 45, .55) 14px, transparent 14px) 100% 100% / 100% 2px no-repeat;
+}
+.map-frame-border::after {
+  background:
+    linear-gradient(to bottom, rgba(168, 50, 45, .55) 14px, transparent 14px) 0 0 / 2px 100% no-repeat,
+    linear-gradient(to bottom, rgba(168, 50, 45, .55) 14px, transparent 14px) 100% 0 / 2px 100% no-repeat,
+    linear-gradient(to top, rgba(168, 50, 45, .55) 14px, transparent 14px) 0 100% / 2px 100% no-repeat,
+    linear-gradient(to top, rgba(168, 50, 45, .55) 14px, transparent 14px) 100% 100% / 2px 100% no-repeat;
+}
+
 /* 舆图展卷加载态：底图到达前隐去印记，避免白纸上散点 */
-.map-svg > g { transition: opacity .6s var(--ease); }
+.map-svg > g { transition: opacity .65s var(--ease); }
 .map-view:not(.map-ready) .map-svg > g { opacity: 0; }
 .map-loading {
-  position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none;
-  transition: opacity .6s var(--ease);
+  position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 48%, rgba(245, 238, 222, .94) 0%, rgba(232, 221, 198, .98) 100%);
+  transition: opacity .7s var(--ease);
 }
 .map-loading.done { opacity: 0; }
 .ml-ink {
   position: absolute; width: 220px; height: 220px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(31, 28, 24, .16) 0%, rgba(31, 28, 24, .06) 45%, transparent 70%);
+  background: radial-gradient(circle, rgba(44, 82, 92, .18) 0%, rgba(92, 128, 102, .08) 45%, transparent 70%);
   animation: mlBreath 2.4s ease-in-out infinite;
 }
-.ml-text { position: relative; font-family: var(--f-kai); font-size: 15px; letter-spacing: .6em; color: var(--ink-2); animation: mlBreath 2.4s ease-in-out infinite; }
+.ml-text { position: relative; font-family: var(--f-kai); font-size: 16px; letter-spacing: .65em; color: var(--ink-2); animation: mlBreath 2.4s ease-in-out infinite; }
 @keyframes mlBreath { 0%, 100% { opacity: .45; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.04); } }
 @media (prefers-reduced-motion: reduce) { .ml-ink, .ml-text { animation: none; } }
-.map-land { fill: #e6d9bb; stroke: #2a2520; stroke-width: 1.4; stroke-linejoin: round; vector-effect: non-scaling-stroke; filter: url(#ink-rough); }
-.map-land-shadow { fill: none; stroke: rgba(60, 45, 25, .18); stroke-width: 14; vector-effect: non-scaling-stroke; filter: url(#ink-blur); }
-.map-lake { fill: #759ca7; fill-opacity: .36; stroke: #547c87; stroke-width: 1.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; filter: drop-shadow(0 1px 3px rgba(45, 75, 85, .15)); }
-.map-canal { fill: none; stroke: #4f7885; stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 4 3; opacity: .65; vector-effect: non-scaling-stroke; }
-.map-canal-label { font-family: var(--f-kai); fill: #446b76; opacity: .7; letter-spacing: .35em; pointer-events: none; }
-.map-river { fill: none; stroke: #6d8a92; stroke-width: 1.6; stroke-linecap: round; opacity: .55; vector-effect: non-scaling-stroke; }
-.map-river-label { font-family: var(--f-kai); fill: #5b7880; opacity: .6; letter-spacing: .5em; }
-.map-sea-label { font-family: var(--f-kai); fill: #52737d; opacity: .55; letter-spacing: .55em; pointer-events: none; }
-.map-region-label { font-family: var(--f-brush); fill: rgba(45, 38, 30, .32); letter-spacing: .4em; pointer-events: none; user-select: none; transition: opacity .4s ease; }
-.map-mountain { fill: none; stroke: rgba(31, 28, 24, .25); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.map-grid { stroke: rgba(31, 28, 24, .06); stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+.map-canal-label { font-family: var(--f-kai); fill: #355e6a; opacity: .78; letter-spacing: .32em; pointer-events: none; paint-order: stroke; stroke: rgba(242, 234, 218, .85); stroke-width: 2.5px; }
+.map-river-label { font-family: var(--f-kai); fill: #3b5f69; opacity: .78; letter-spacing: .45em; pointer-events: none; paint-order: stroke; stroke: rgba(242, 234, 218, .85); stroke-width: 2.5px; }
+.map-sea-label { font-family: var(--f-kai); fill: #446670; opacity: .66; letter-spacing: .55em; pointer-events: none; paint-order: stroke; stroke: rgba(234, 225, 206, .75); stroke-width: 2px; }
+.map-region-label { font-family: var(--f-brush); fill: rgba(42, 34, 24, .44); letter-spacing: .42em; pointer-events: none; user-select: none; paint-order: stroke; stroke: rgba(244, 237, 220, .72); stroke-width: 3px; transition: opacity .4s ease; }
 
 .marker { cursor: pointer; }
-.marker .m-ripple { fill: none; stroke: var(--zhu); stroke-width: 1; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; opacity: 0; }
-/* 涟漪只在悬停、选中、键盘聚焦，以及筛选后剩余不多的印记上出现，避免满屏晃动 */
+.marker .m-ripple { fill: none; stroke: var(--zhu); stroke-width: 1.2; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; opacity: 0; }
 .marker:hover .m-ripple, .marker.active .m-ripple, .marker:focus-visible .m-ripple,
 .map-view.few-shown .marker:not(.dim) .m-ripple { animation: ripple 3.2s ease-out infinite; }
 .marker.clustered { display: none; }
@@ -136,64 +155,71 @@ a:focus:not(:focus-visible), button:focus:not(:focus-visible) { outline: none; }
 .marker:focus { outline: none; }
 .marker:focus-visible .m-dot { stroke: var(--ink); stroke-width: 2.5; }
 
-/* 聚合数字圆 */
+/* 聚合数字圆：墨青金边古印徽章 */
 .cluster { cursor: zoom-in; }
-.cluster .c-halo { fill: rgba(168, 50, 45, .12); stroke: rgba(168, 50, 45, .35); stroke-width: 1; stroke-dasharray: 2 3; transition: transform .3s var(--ease); transform-box: fill-box; transform-origin: center; }
-.cluster .c-body { fill: #2a241d; stroke: #f3ead8; stroke-width: 1.5; }
-.cluster .c-num { fill: #f3ead8; font-family: var(--f-serif); font-size: 12px; font-weight: 600; pointer-events: none; }
-.cluster:hover .c-halo, .cluster:focus-visible .c-halo { transform: scale(1.18); fill: rgba(168, 50, 45, .2); }
+.cluster .c-halo { fill: rgba(44, 80, 90, .14); stroke: rgba(176, 141, 87, .62); stroke-width: 1.2; stroke-dasharray: 3 2.5; transition: transform .3s var(--ease); transform-box: fill-box; transform-origin: center; }
+.cluster .c-body { fill: #233338; stroke: #ebd8ad; stroke-width: 1.6; filter: drop-shadow(0 3px 6px rgba(24, 20, 12, .28)); transition: fill .25s var(--ease); }
+.cluster .c-num { fill: #f7eed9; font-family: var(--f-serif); font-size: 12px; font-weight: 600; pointer-events: none; }
+.cluster:hover .c-halo, .cluster:focus-visible .c-halo { transform: scale(1.2); fill: rgba(168, 50, 45, .18); stroke: rgba(168, 50, 45, .55); }
 .cluster:hover .c-body, .cluster:focus-visible .c-body { fill: var(--zhu); }
 .cluster:focus { outline: none; }
 @media (prefers-reduced-motion: reduce) { .marker .m-ripple { animation: none !important; } }
-.marker .m-dot { fill: var(--zhu); stroke: #f6ecd9; vector-effect: non-scaling-stroke; stroke-width: 1.5; transition: transform .3s var(--ease); transform-box: fill-box; transform-origin: center; }
-.marker .m-label { font-family: var(--f-kai); fill: var(--ink); paint-order: stroke; stroke: rgba(241, 233, 216, .9); stroke-width: 3px; stroke-linejoin: round; transition: opacity .4s; }
-.marker .m-sub { font-family: var(--f-serif); fill: var(--ink-3); paint-order: stroke; stroke: rgba(241, 233, 216, .9); stroke-width: 3px; }
-.marker:hover .m-dot, .marker.active .m-dot { transform: scale(1.5); }
-.marker:hover .m-diamond, .marker.active .m-diamond { transform: rotate(45deg) scale(1.45); }
-.marker.dim { opacity: .14; pointer-events: none; }
-.marker { transition: opacity .5s var(--ease); }
-@keyframes ripple { 0% { transform: scale(.6); opacity: .8; } 100% { transform: scale(3.4); opacity: 0; } }
 
-.brand { position: absolute; top: 34px; left: 40px; z-index: 5; display: flex; gap: 14px; align-items: flex-start; pointer-events: none; }
-.brand-title { font-family: var(--f-brush); font-size: 76px; line-height: .95; writing-mode: vertical-rl; letter-spacing: .05em; color: var(--ink); }
+.marker .m-dot { fill: var(--zhu); stroke: #faf3e4; vector-effect: non-scaling-stroke; stroke-width: 1.6; filter: drop-shadow(0 2px 3px rgba(20, 15, 8, .3)); transition: transform .3s var(--ease); transform-box: fill-box; transform-origin: center; }
+.marker .m-label { font-family: var(--f-kai); fill: #1c1813; paint-order: stroke; stroke: rgba(245, 238, 222, .94); stroke-width: 3.6px; stroke-linejoin: round; transition: opacity .35s; }
+.marker .m-sub { font-family: var(--f-serif); fill: #5e5446; paint-order: stroke; stroke: rgba(245, 238, 222, .92); stroke-width: 3px; }
+.marker:hover .m-dot, .marker.active .m-dot { transform: scale(1.52); }
+.marker:hover .m-diamond, .marker.active .m-diamond { transform: rotate(45deg) scale(1.48); }
+.marker.dim { opacity: .15; pointer-events: none; }
+.marker { transition: opacity .45s var(--ease); }
+@keyframes ripple { 0% { transform: scale(.65); opacity: .88; } 100% { transform: scale(3.6); opacity: 0; } }
+
+.brand { position: absolute; top: 32px; left: 38px; z-index: 5; display: flex; gap: 14px; align-items: flex-start; pointer-events: none; }
+.brand-title {
+  font-family: var(--f-brush); font-size: 76px; line-height: .95; writing-mode: vertical-rl; letter-spacing: .05em; color: var(--ink);
+  text-shadow: 0 2px 18px rgba(246, 239, 224, .92), 0 0 4px rgba(246, 239, 224, .9);
+}
 .brand-col { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 8px; }
-.brand-col .seal { width: 34px; height: 34px; font-size: 15px; writing-mode: vertical-rl; }
-.brand-sub { writing-mode: vertical-rl; font-family: var(--f-kai); font-size: 14px; letter-spacing: .5em; color: var(--ink-2); }
+.brand-col .seal { width: 34px; height: 34px; font-size: 15px; writing-mode: vertical-rl; box-shadow: 0 4px 12px rgba(168, 50, 45, .3), inset 0 0 0 1.5px rgba(246, 236, 217, .42); }
+.brand-sub { writing-mode: vertical-rl; font-family: var(--f-kai); font-size: 14px; letter-spacing: .5em; color: var(--ink-2); text-shadow: 0 1px 10px rgba(246, 239, 224, .95); }
 
-.map-top-right { position: absolute; top: 32px; right: 36px; z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
-.map-hint { text-align: right; font-family: var(--f-kai); color: var(--ink-3); font-size: 13px; letter-spacing: .16em; line-height: 1.85; pointer-events: none; }
-.map-hint b { color: var(--ink); font-weight: normal; font-size: 22px; font-family: var(--f-brush); letter-spacing: .06em; }
+.map-top-right { position: absolute; top: 28px; right: 34px; z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.map-hint {
+  text-align: right; font-family: var(--f-kai); color: var(--ink-2); font-size: 12.5px; letter-spacing: .16em; line-height: 1.8; pointer-events: none;
+  text-shadow: 0 1px 12px rgba(245, 238, 222, .95);
+}
+.map-hint b { color: var(--zhu); font-weight: normal; font-size: 24px; font-family: var(--f-brush); letter-spacing: .06em; }
 .top-right-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .kind-switch {
   display: inline-flex; align-items: center; gap: 2px; padding: 4px;
-  background: rgba(241, 233, 216, .84); backdrop-filter: blur(8px);
-  border: 1px solid rgba(31, 28, 24, .2); border-radius: 999px;
-  box-shadow: 0 8px 24px -8px rgba(40, 28, 10, .18);
+  background: rgba(246, 239, 224, .86); backdrop-filter: blur(12px);
+  border: 1px solid rgba(92, 74, 48, .22); border-radius: 999px;
+  box-shadow: 0 10px 28px -10px rgba(34, 24, 10, .24), inset 0 1px 0 rgba(255, 252, 244, .75);
 }
 .kind-switch button {
-  padding: 4px 11px; border-radius: 999px; font-family: var(--f-kai); font-size: 13px;
+  padding: 5px 12px; border-radius: 999px; font-family: var(--f-kai); font-size: 13px;
   letter-spacing: .1em; color: var(--ink-2); transition: all .25s var(--ease);
 }
 .kind-switch button:hover { color: var(--ink); }
-.kind-switch button.on { background: var(--ink); color: var(--paper); }
+.kind-switch button.on { background: #233338; color: #f6eedc; box-shadow: 0 2px 8px rgba(28, 42, 46, .28); }
 .roster-trigger {
   display: inline-flex; align-items: center; gap: 8px;
-  padding: 6px 14px 6px 8px; border-radius: 999px;
-  background: rgba(241, 233, 216, .84); backdrop-filter: blur(8px);
-  border: 1px solid rgba(31, 28, 24, .22);
+  padding: 6px 15px 6px 8px; border-radius: 999px;
+  background: rgba(246, 239, 224, .88); backdrop-filter: blur(12px);
+  border: 1px solid rgba(92, 74, 48, .24);
   font-family: var(--f-kai); font-size: 14px; letter-spacing: .15em; color: var(--ink);
-  box-shadow: 0 8px 24px -8px rgba(40, 28, 10, .2);
+  box-shadow: 0 10px 28px -10px rgba(34, 24, 10, .24), inset 0 1px 0 rgba(255, 252, 244, .75);
   transition: all .3s var(--ease);
 }
-.roster-trigger:hover { background: var(--ink); color: var(--paper); }
+.roster-trigger:hover { background: #233338; color: #f6eedc; border-color: #233338; }
 .dim-toggle {
   padding: 6px 12px; border-radius: 999px; font-family: var(--f-kai); font-size: 13px; letter-spacing: .12em; color: var(--ink-2);
-  background: rgba(241, 233, 216, .84); backdrop-filter: blur(8px); border: 1px dashed rgba(31, 28, 24, .3);
+  background: rgba(246, 239, 224, .86); backdrop-filter: blur(12px); border: 1px dashed rgba(92, 74, 48, .34);
   transition: all .25s var(--ease);
 }
 .dim-toggle[hidden] { display: none; }
 .dim-toggle:hover { color: var(--ink); border-style: solid; }
-.dim-toggle[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-style: solid; }
+.dim-toggle[aria-pressed="true"] { background: #233338; color: #f6eedc; border-style: solid; }
 .rt-seal {
   width: 22px; height: 22px; border-radius: 4px;
   background: var(--zhu); color: #f6ecd9;
@@ -201,15 +227,15 @@ a:focus:not(:focus-visible), button:focus:not(:focus-visible) { outline: none; }
 }
 
 .filter-dock {
-  position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 5;
+  position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); z-index: 5;
   display: flex; flex-direction: column; align-items: center; gap: 7px;
   max-width: calc(100% - 190px);
 }
 .era-bar, .role-bar {
-  display: flex; align-items: center; gap: 3px; padding: 5px 7px;
-  background: rgba(241, 233, 216, .76); backdrop-filter: blur(10px);
-  border: 1px solid rgba(31, 28, 24, .14); border-radius: 999px;
-  box-shadow: 0 10px 28px -12px rgba(40, 28, 10, .22);
+  display: flex; align-items: center; gap: 3px; padding: 5px 8px;
+  background: rgba(246, 239, 224, .82); backdrop-filter: blur(14px);
+  border: 1px solid rgba(92, 74, 48, .20); border-radius: 999px;
+  box-shadow: 0 12px 30px -12px rgba(32, 22, 8, .26), inset 0 1px 0 rgba(255, 252, 244, .7);
   max-width: 100%; overflow-x: auto;
   scrollbar-width: none; -ms-overflow-style: none;
 }
@@ -235,9 +261,19 @@ a:focus:not(:focus-visible), button:focus:not(:focus-visible) { outline: none; }
 .role-bar button { font-size: 13px; padding: 4px 11px; }
 .role-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 .role-dot.is-diamond { border-radius: 1px; transform: rotate(45deg); }
-.role-sep { width: 1px; height: 15px; background: rgba(31, 28, 24, .2); margin: 0 4px; flex: none; }
-.era-bar button:hover, .role-bar button:hover { color: var(--ink); background: rgba(31, 28, 24, .06); }
-.era-bar button.on, .role-bar button.on { background: var(--ink); color: var(--paper); }
+.role-sep { width: 1px; height: 15px; background: rgba(92, 74, 48, .22); margin: 0 4px; flex: none; }
+.era-bar button:hover, .role-bar button:hover { color: var(--ink); background: rgba(40, 32, 20, .07); }
+.era-bar button.on, .role-bar button.on { background: #233338; color: #f6eedc; }
+
+.map-tools .view-mode-btn {
+  font-family: var(--f-kai); font-size: 15px; font-weight: 600;
+  border-color: rgba(44, 82, 92, .38); color: #234952;
+  background: rgba(246, 239, 224, .88);
+}
+.map-tools .view-mode-btn[aria-pressed="true"] {
+  background: #234952; color: #f6eedc; border-color: #234952;
+  box-shadow: 0 6px 18px -6px rgba(24, 58, 66, .45);
+}
 
 .roster-drawer {
   position: absolute; top: 0; right: 0; bottom: 0; width: 370px; max-width: 92vw; z-index: 30;
@@ -385,14 +421,14 @@ a:focus:not(:focus-visible), button:focus:not(:focus-visible) { outline: none; }
 }
 
 .figure-pop {
-  position: absolute; z-index: 20; width: 325px;
-  background: rgba(246, 240, 228, .96); backdrop-filter: blur(12px);
-  border: 1px solid rgba(31, 28, 24, .18);
-  box-shadow: 0 30px 60px -20px rgba(40, 28, 10, .38);
+  position: absolute; z-index: 20; width: 336px;
+  background: rgba(248, 242, 230, .96); backdrop-filter: blur(14px);
+  border: 1px solid rgba(98, 78, 46, .28);
+  box-shadow: 0 32px 64px -20px rgba(32, 22, 8, .42), inset 0 1px 0 rgba(255, 253, 248, .85);
   padding: 20px 22px 18px; border-radius: 6px;
   animation: popIn .42s var(--ease) both;
 }
-.figure-pop::before { content: ""; position: absolute; inset: 6px; border: 1px solid rgba(168, 50, 45, .18); pointer-events: none; border-radius: 4px; }
+.figure-pop::before { content: ""; position: absolute; inset: 6px; border: 1px solid rgba(168, 50, 45, .20); pointer-events: none; border-radius: 4px; }
 @keyframes popIn { from { opacity: 0; transform: translateY(8px) scale(.97); } }
 .fp-top { display: flex; align-items: center; gap: 14px; }
 .fp-avatar-col { flex: none; }
@@ -416,59 +452,131 @@ a:focus:not(:focus-visible), button:focus:not(:focus-visible) { outline: none; }
 .fp-close { position: absolute; top: 6px; right: 8px; width: 24px; height: 24px; opacity: .4; font-size: 16px; }
 .fp-close:hover { opacity: 1; }
 
-/* ---------- 墓园 ---------- */
-.tomb-view { position: absolute; inset: 0; background: #000; overflow: hidden; }
-/* 绢本质感：经纬丝纹 + 四缘年久泛黄的暗角 */
+/* ---------- 墓园与胜迹（Three.js 三维水墨丹青画境） ---------- */
+.tomb-view { position: absolute; inset: 0; background: #14181f; overflow: hidden; }
+.tomb-stage { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+.tomb-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; cursor: grab; touch-action: none; }
+.tomb-canvas.dragging { cursor: grabbing; }
+
+/* 绢本暗角与细腻装裱边框（不再用死黑渐变遮盖日景山水） */
 .tomb-view::before {
   content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none;
-  background-image:
-    radial-gradient(ellipse 75% 70% at 50% 45%, transparent 55%, rgba(70, 48, 22, .22) 100%),
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='s'><feTurbulence type='fractalNoise' baseFrequency='.012 .9' numOctaves='2' seed='4'/><feColorMatrix values='0 0 0 0 .3  0 0 0 0 .24  0 0 0 0 .16  0 0 0 .5 -.08'/></filter><filter id='t'><feTurbulence type='fractalNoise' baseFrequency='.9 .012' numOctaves='2' seed='9'/><feColorMatrix values='0 0 0 0 .3  0 0 0 0 .24  0 0 0 0 .16  0 0 0 .4 -.08'/></filter><rect width='100%' height='100%' filter='url(%23s)'/><rect width='100%' height='100%' filter='url(%23t)'/></svg>");
-  mix-blend-mode: multiply; opacity: .55;
+  background: radial-gradient(ellipse 78% 72% at 50% 44%, transparent 56%, rgba(58, 42, 20, .24) 100%);
 }
 .tomb-view.night::before {
-  background-image: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 50%, rgba(0, 0, 0, .35) 100%);
-  mix-blend-mode: normal; opacity: 1;
+  background: radial-gradient(ellipse 76% 70% at 50% 44%, transparent 48%, rgba(4, 7, 14, .48) 100%);
 }
 .tomb-view::after {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; bottom: 0;
-  height: 180px;
-  background: linear-gradient(to top, rgba(16, 14, 12, .88) 0%, rgba(16, 14, 12, .45) 55%, rgba(16, 14, 12, 0) 100%);
-  pointer-events: none;
-  z-index: 5;
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 138px;
+  background: linear-gradient(to top, rgba(242, 234, 218, .62) 0%, rgba(242, 234, 218, .22) 55%, rgba(242, 234, 218, 0) 100%);
+  pointer-events: none; z-index: 5;
 }
 .tomb-view.night::after {
-  background: linear-gradient(to top, rgba(6, 8, 12, .92) 0%, rgba(6, 8, 12, .5) 55%, rgba(6, 8, 12, 0) 100%);
+  background: linear-gradient(to top, rgba(8, 12, 20, .82) 0%, rgba(8, 12, 20, .35) 55%, rgba(8, 12, 20, 0) 100%);
 }
-.tomb-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.particles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.tomb-view.night .top-bar, .tomb-view.night .tomb-actions, .tomb-view.night .tomb-title { color: #efe5d0; }
-.tomb-title { position: absolute; top: 74px; left: 40px; z-index: 6; pointer-events: none; }
-.tt-heading { display: flex; align-items: center; gap: 16px; }
-.tt-avatar { border: 1.5px solid rgba(239, 229, 208, .45); box-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
-.tomb-title h1 { font-family: var(--f-brush); font-weight: normal; font-size: 64px; line-height: 1; letter-spacing: .06em; }
-.tomb-title p { margin-top: 10px; font-family: var(--f-kai); font-size: 14px; letter-spacing: .25em; opacity: .7; }
-.tomb-title .tt-tree { margin-top: 4px; font-size: 12px; opacity: .55; letter-spacing: .3em; }
 
-.tomb-actions { position: absolute; bottom: 22px; left: 0; right: 0; z-index: 6; display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 0 16px; }
-.tomb-count { position: absolute; bottom: 84px; left: 0; right: 0; text-align: center; z-index: 6; font-family: var(--f-kai); font-size: 13px; letter-spacing: .3em; opacity: .75; pointer-events: none; }
-.tomb-view.night .tomb-count { color: #efe5d0; }
+/* 追踪 3D 碑石的竖排书法提示 */
+.stele-float-hint {
+  position: absolute; top: 0; left: 0; z-index: 6;
+  writing-mode: vertical-rl;
+  font-family: var(--f-kai); font-size: 13px; letter-spacing: .38em;
+  padding: 10px 6px; border-radius: 4px;
+  color: #241d15;
+  background: rgba(246, 239, 224, .68);
+  border: 1px solid rgba(168, 50, 45, .28);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px -8px rgba(32, 22, 10, .28);
+  transition: opacity .35s var(--ease), background .3s, color .3s, border-color .3s, box-shadow .3s;
+  animation: breathe 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+.tomb-view.night .stele-float-hint {
+  color: #f3e4bf;
+  background: rgba(14, 20, 30, .58);
+  border-color: rgba(235, 201, 122, .35);
+}
+.stele-float-hint:hover, .stele-float-hint.lit {
+  animation: none; opacity: 1 !important;
+  background: var(--zhu); color: #f7eedb; border-color: var(--zhu);
+  box-shadow: 0 0 22px rgba(232, 178, 78, .55);
+}
+
+.tomb-view.night .top-bar, .tomb-view.night .tomb-actions, .tomb-view.night .tomb-title { color: #efe5d0; }
+.tomb-view .top-bar .back-link {
+  padding: 5px 14px; border-radius: 999px; opacity: .92;
+  background: rgba(246, 239, 224, .76); backdrop-filter: blur(10px);
+  border: 1px solid rgba(92, 74, 48, .22);
+  box-shadow: 0 6px 16px -8px rgba(32, 22, 8, .22);
+  transition: all .28s var(--ease);
+}
+.tomb-view .top-bar .back-link:hover { opacity: 1; background: #233338; color: #f6eedc; border-color: #233338; }
+.tomb-view.night .top-bar .back-link {
+  background: rgba(12, 18, 28, .48); border-color: rgba(239, 229, 208, .28);
+}
+.tomb-view.night .top-bar .back-link:hover { background: rgba(239, 229, 208, .18); color: #fff6e0; border-color: rgba(239, 229, 208, .55); }
+.tomb-title {
+  position: absolute; top: 72px; left: 36px; z-index: 6; pointer-events: none;
+  padding: 4px 20px 6px 16px; border-left: 2px solid rgba(168, 50, 45, .68);
+}
+.tomb-view.night .tomb-title { border-left-color: rgba(235, 201, 122, .62); }
+.tt-heading { display: flex; align-items: center; gap: 16px; }
+.tt-avatar { border: 1.5px solid rgba(176, 141, 87, .65); box-shadow: 0 6px 20px rgba(0, 0, 0, .3); }
+.tomb-title h1 {
+  font-family: var(--f-brush); font-weight: normal; font-size: 62px; line-height: 1; letter-spacing: .06em;
+  text-shadow: 0 0 18px rgba(246, 239, 224, .95), 0 2px 12px rgba(246, 239, 224, .92);
+}
+.tomb-view.night .tomb-title h1 { text-shadow: 0 3px 22px rgba(0, 0, 0, .82); }
+.tomb-title p {
+  margin-top: 9px; font-family: var(--f-kai); font-size: 14px; letter-spacing: .22em; opacity: .92;
+  text-shadow: 0 0 12px rgba(246, 239, 224, .96), 0 1px 6px rgba(246, 239, 224, .95);
+}
+.tomb-view.night .tomb-title p { text-shadow: 0 1px 12px rgba(0, 0, 0, .9); }
+.tomb-title .tt-tree { margin-top: 4px; font-size: 12px; opacity: .82; letter-spacing: .24em; }
+
+.tomb-actions {
+  position: absolute; bottom: 22px; left: 0; right: 0; z-index: 6;
+  display: flex; justify-content: center; gap: 11px; flex-wrap: wrap; padding: 0 16px;
+}
+.tomb-view.day .tomb-actions .btn:not(.zhu) {
+  background: rgba(247, 240, 226, .84);
+  border-color: rgba(88, 70, 44, .28);
+  box-shadow: 0 8px 22px -10px rgba(32, 22, 8, .28), inset 0 1px 0 rgba(255, 253, 248, .75);
+}
+.tomb-view.day .tomb-actions .btn:not(.zhu):hover {
+  background: #233338; color: #f6eedc; border-color: #233338;
+}
+.tomb-count {
+  position: absolute; bottom: 78px; left: 0; right: 0; text-align: center; z-index: 6;
+  font-family: var(--f-kai); font-size: 13px; letter-spacing: .28em; opacity: .84; pointer-events: none;
+  text-shadow: 0 1px 8px rgba(246, 239, 224, .85);
+}
+.tomb-view.night .tomb-count { color: #efe5d0; text-shadow: 0 1px 10px rgba(0, 0, 0, .8); }
+
+.tomb-orbit-tip {
+  position: absolute; right: 32px; top: 82px; z-index: 6; pointer-events: none;
+  font-family: var(--f-kai); font-size: 12px; letter-spacing: .22em;
+  padding: 5px 12px; border-radius: 999px;
+  color: var(--ink-2); background: rgba(246, 239, 224, .62); backdrop-filter: blur(8px);
+  border: 1px solid rgba(92, 74, 48, .18);
+  transition: opacity 1.2s var(--ease);
+}
+.tomb-view.night .tomb-orbit-tip { color: rgba(239, 229, 208, .76); background: rgba(14, 20, 30, .48); border-color: rgba(239, 229, 208, .18); }
+.tomb-orbit-tip.faded { opacity: 0; }
 
 /* 顶栏右侧：生平 + 古今对话入口 */
 .top-links { display: flex; align-items: center; gap: 18px; }
 .talk-link {
   display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 5px; border-radius: 999px;
   font-family: var(--f-kai); font-size: 15px; letter-spacing: .2em;
-  border: 1px solid currentColor; border-color: rgba(31, 28, 24, .3); background: rgba(241, 233, 216, .5); backdrop-filter: blur(6px);
+  border: 1px solid rgba(92, 74, 48, .3); background: rgba(246, 239, 224, .75); backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px -8px rgba(32, 22, 8, .25);
   transition: all .3s var(--ease);
 }
-.tomb-view.night .talk-link { border-color: rgba(239, 229, 208, .4); background: rgba(0, 0, 0, .22); }
+.tomb-view.night .talk-link { border-color: rgba(239, 229, 208, .38); background: rgba(12, 18, 28, .45); }
 .talk-link:hover { background: var(--zhu); border-color: var(--zhu); color: #f6ecd9; }
 .tl-seal { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--zhu); color: #f6ecd9; font-size: 12px; letter-spacing: 0; }
 .talk-link:hover .tl-seal { background: #f6ecd9; color: var(--zhu); }
-.tomb-actions .btn.done { opacity: .62; }
+.tomb-actions .btn.done { opacity: .66; }
 .tomb-count.flash { opacity: 1; color: var(--zhu); transition: color .3s; }
 .tomb-view.night .tomb-count.flash { color: #f0c987; }
 
@@ -491,23 +599,27 @@ a:focus:not(:focus-visible), button:focus:not(:focus-visible) { outline: none; }
 .ar-empty small { color: var(--ink-3); font-size: 13px; }
 .ar-empty-actions { display: flex; justify-content: center; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 
-/* 取景切换（窄屏：墓碑 ⇄ 古树） */
-.pan-mode .tomb-svg { touch-action: pan-y; cursor: grab; }
+/* 3D 机位切换栏（全景 ⇄ 碑前 ⇄ 古树/题壁） */
 .scene-pager {
-  position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); z-index: 6;
-  display: flex; align-items: center; gap: 4px; padding: 3px;
-  border-radius: 999px; background: rgba(0, 0, 0, .28); backdrop-filter: blur(8px);
-  border: 1px solid rgba(239, 229, 208, .22); color: #efe5d0;
+  position: absolute; left: 50%; bottom: 106px; transform: translateX(-50%); z-index: 6;
+  display: flex; align-items: center; gap: 4px; padding: 4px;
+  border-radius: 999px; background: rgba(14, 20, 30, .48); backdrop-filter: blur(12px);
+  border: 1px solid rgba(239, 229, 208, .26); color: #efe5d0;
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, .45);
 }
-.tomb-view:not(.night) .scene-pager { background: rgba(241, 233, 216, .72); border-color: rgba(31, 28, 24, .18); color: var(--ink); }
+.tomb-view:not(.night) .scene-pager {
+  background: rgba(246, 239, 224, .82); border-color: rgba(92, 74, 48, .22); color: var(--ink);
+  box-shadow: 0 8px 24px -10px rgba(32, 22, 8, .25), inset 0 1px 0 rgba(255, 252, 244, .75);
+}
 .scene-pager[hidden] { display: none; }
-.scene-pager i { width: 14px; height: 1px; background: currentColor; opacity: .35; }
+.scene-pager i { width: 10px; height: 1px; background: currentColor; opacity: .28; }
 .scene-pager button {
-  font-family: var(--f-kai); font-size: 12px; letter-spacing: .2em; padding: 4px 12px;
-  border-radius: 999px; opacity: .7; transition: all .3s var(--ease); color: inherit;
+  font-family: var(--f-kai); font-size: 12.5px; letter-spacing: .2em; padding: 4px 13px;
+  border-radius: 999px; opacity: .72; transition: all .3s var(--ease); color: inherit; white-space: nowrap;
 }
-.scene-pager button.on { opacity: 1; background: rgba(239, 229, 208, .18); }
-.tomb-view:not(.night) .scene-pager button.on { background: var(--ink); color: var(--paper); }
+.scene-pager button:hover { opacity: 1; }
+.scene-pager button.on { opacity: 1; background: rgba(239, 229, 208, .22); }
+.tomb-view:not(.night) .scene-pager button.on { background: #233338; color: #f6eedc; }
 
 /* 操作按钮：长短文案 + 「更多」收纳 */
 .lbl-short { display: none; }
@@ -527,11 +639,7 @@ a:focus:not(:focus-visible), button:focus:not(:focus-visible) { outline: none; }
 }
 .act-more-menu button:hover, .act-more-menu button:focus-visible { background: rgba(31, 28, 24, .08); outline: none; }
 
-.stele { cursor: pointer; }
-.stele .stele-glow { opacity: 0; transition: opacity .6s; }
-.stele:hover .stele-glow { opacity: 1; }
-.stele-hint { font-family: var(--f-kai); letter-spacing: .4em; animation: breathe 3.6s ease-in-out infinite; pointer-events: none; }
-@keyframes breathe { 0%, 100% { opacity: .35; } 50% { opacity: .95; } }
+@keyframes breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 
 .card-tag { cursor: pointer; }
 .card-tag .sway { animation: sway var(--dur, 5s) ease-in-out infinite alternate; animation-delay: var(--delay, 0s); transform-box: view-box; }
@@ -880,6 +988,9 @@ body.vintage-lens-mode .view {
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 760px) {
+  .map-frame-border { inset: 6px; }
+  .tomb-orbit-tip { display: none; }
+  .stele-float-hint { font-size: 11px; padding: 7px 4px; letter-spacing: .26em; }
   .brand { top: 16px; left: 14px; gap: 6px; }
   .brand-title { font-size: 36px; }
   .brand-col { gap: 6px; padding-top: 3px; }
